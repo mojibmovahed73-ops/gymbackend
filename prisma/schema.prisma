@@ -1,0 +1,497 @@
+
+
+
+
+// =============================================================
+// GYM MANAGEMENT SYSTEM — Prisma Schema
+// Database: PostgreSQL
+// Generated from: gym.sql (38 tables)
+// =============================================================
+
+generator client {
+  provider        = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// =============================================================
+// 1. CORE / AUTH
+// =============================================================
+
+model Role {
+  id        Int       @id @default(autoincrement())
+  name      String    @unique @db.VarChar(50)
+  createdAt DateTime  @default(now())
+
+  staff     Staff[]
+}
+
+model Staff {
+  id           Int      @id @default(autoincrement())
+  roleId       Int
+  firstName    String   @db.VarChar(50)
+  lastName     String?  @db.VarChar(50)
+  email        String   @unique @db.VarChar(100)
+  phone        String?  @db.VarChar(20)
+  passwordHash String
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+
+  role                 Role                   @relation(fields: [roleId], references: [id])
+  auditLogs            AuditLog[]
+  attendance           Attendance[]
+  orders               Order[]
+  equipmentMaintenance EquipmentMaintenance[]
+}
+
+model Setting {
+  id        Int      @id @default(autoincrement())
+  key       String   @unique @db.VarChar(100)
+  value     String?
+  updatedAt DateTime @default(now()) @updatedAt
+}
+
+// =============================================================
+// 2. AUDIT LOG
+// =============================================================
+
+model AuditLog {
+  id        Int      @id @default(autoincrement())
+  staffId   Int?
+  action    String   @db.VarChar(50)
+  tableName String?  @db.VarChar(50)
+  recordId  Int?
+  oldData   Json?
+  newData   Json?
+  ipAddress String?  @db.VarChar(45)
+  createdAt DateTime @default(now())
+
+  staff     Staff?   @relation(fields: [staffId], references: [id])
+}
+
+// =============================================================
+// 3. MEMBERS
+// =============================================================
+
+model Member {
+  id              Int      @id @default(autoincrement())
+  firstName       String   @db.VarChar(50)
+  lastName        String?  @db.VarChar(50)
+  email           String?  @unique @db.VarChar(100)
+  phone           String?  @db.VarChar(20)
+  gender          String?  @db.VarChar(10)
+  dateOfBirth     DateTime? @db.Date
+  address         String?
+  profilePhotoUrl String?
+  status          String   @default("active") @db.VarChar(20)
+  createdAt       DateTime @default(now())
+
+  emergencyContacts  EmergencyContact[]
+  subscriptions      Subscription[]
+  attendance         Attendance[]
+  classBookings      ClassBooking[]
+  ptEnrollments      PtEnrollment[]
+  nutritionPlans     NutritionPlan[]
+  bodyMeasurements   BodyMeasurement[]
+  invoices           Invoice[]
+  orders             Order[]
+}
+
+model EmergencyContact {
+  id       Int     @id @default(autoincrement())
+  memberId Int
+  name     String  @db.VarChar(100)
+  relation String? @db.VarChar(50)
+  phone    String  @db.VarChar(20)
+
+  member   Member  @relation(fields: [memberId], references: [id], onDelete: Cascade)
+}
+
+// =============================================================
+// 4. TRAINERS
+// =============================================================
+
+model Trainer {
+  id              Int      @id @default(autoincrement())
+  firstName       String   @db.VarChar(50)
+  lastName        String?  @db.VarChar(50)
+  email           String?  @unique @db.VarChar(100)
+  phone           String?  @db.VarChar(20)
+  bio             String?
+  profilePhotoUrl String?
+  salary          Decimal? @db.Decimal(10, 2)
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+
+  specializations TrainerSpecialization[]
+  classes         Class[]
+  ptEnrollments   PtEnrollment[]
+  nutritionPlans  NutritionPlan[]
+  payroll         TrainerPayroll[]
+}
+
+model Specialization {
+  id      Int    @id @default(autoincrement())
+  name    String @unique @db.VarChar(50)
+
+  trainers TrainerSpecialization[]
+}
+
+model TrainerSpecialization {
+  trainerId        Int
+  specializationId Int
+
+  trainer        Trainer        @relation(fields: [trainerId], references: [id], onDelete: Cascade)
+  specialization Specialization @relation(fields: [specializationId], references: [id], onDelete: Cascade)
+
+  @@id([trainerId, specializationId])
+}
+
+// =============================================================
+// 5. MEMBERSHIP PLANS & SUBSCRIPTIONS
+// =============================================================
+
+model Plan {
+  id                Int      @id @default(autoincrement())
+  name              String   @db.VarChar(100)
+  description       String?
+  price             Decimal  @db.Decimal(10, 2)
+  durationDays      Int
+  maxClassesPerWeek Int?
+  includesPt        Boolean  @default(false)
+  isActive          Boolean  @default(true)
+  createdAt         DateTime @default(now())
+
+  subscriptions Subscription[]
+}
+
+model Subscription {
+  id          Int      @id @default(autoincrement())
+  memberId    Int
+  planId      Int
+  startDate   DateTime @db.Date
+  endDate     DateTime @db.Date
+  status      String   @default("active") @db.VarChar(20)
+  frozenAt    DateTime? @db.Date
+  unfrozenAt  DateTime? @db.Date
+  notes       String?
+  createdAt   DateTime @default(now())
+
+  member   Member    @relation(fields: [memberId], references: [id])
+  plan     Plan      @relation(fields: [planId], references: [id])
+  invoices Invoice[]
+}
+
+// =============================================================
+// 6. ATTENDANCE / CHECK-IN
+// =============================================================
+
+model Attendance {
+  id            Int       @id @default(autoincrement())
+  memberId      Int
+  checkedInAt   DateTime  @default(now())
+  checkedOutAt  DateTime?
+  method        String    @default("manual") @db.VarChar(30)
+  staffId       Int?
+
+  member Member @relation(fields: [memberId], references: [id])
+  staff  Staff? @relation(fields: [staffId], references: [id])
+}
+
+// =============================================================
+// 7. CLASSES
+// =============================================================
+
+model ClassType {
+  id          Int     @id @default(autoincrement())
+  name        String  @unique @db.VarChar(50)
+  description String?
+
+  classes Class[]
+}
+
+model Room {
+  id       Int    @id @default(autoincrement())
+  name     String @db.VarChar(50)
+  capacity Int
+
+  schedules ClassSchedule[]
+}
+
+model Class {
+  id          Int     @id @default(autoincrement())
+  name        String  @db.VarChar(100)
+  classTypeId Int?
+  trainerId   Int?
+  description String?
+
+  classType ClassType?      @relation(fields: [classTypeId], references: [id])
+  trainer   Trainer?        @relation(fields: [trainerId], references: [id])
+  schedules ClassSchedule[]
+}
+
+model ClassSchedule {
+  id          Int      @id @default(autoincrement())
+  classId     Int
+  roomId      Int?
+  startTime   DateTime
+  endTime     DateTime
+  maxCapacity Int?
+  isCancelled Boolean  @default(false)
+
+  class    Class          @relation(fields: [classId], references: [id], onDelete: Cascade)
+  room     Room?          @relation(fields: [roomId], references: [id])
+  bookings ClassBooking[]
+}
+
+model ClassBooking {
+  id         Int      @id @default(autoincrement())
+  scheduleId Int
+  memberId   Int
+  status     String   @default("booked") @db.VarChar(20)
+  bookedAt   DateTime @default(now())
+
+  schedule ClassSchedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  member   Member        @relation(fields: [memberId], references: [id])
+
+  @@unique([scheduleId, memberId])
+}
+
+// =============================================================
+// 8. PERSONAL TRAINING SESSIONS (1-on-1)
+// =============================================================
+
+model PtPackage {
+  id           Int     @id @default(autoincrement())
+  name         String  @db.VarChar(100)
+  sessionCount Int
+  price        Decimal @db.Decimal(10, 2)
+  validityDays Int
+  isActive     Boolean @default(true)
+
+  enrollments PtEnrollment[]
+}
+
+model PtEnrollment {
+  id                Int      @id @default(autoincrement())
+  memberId          Int
+  trainerId         Int
+  packageId         Int
+  sessionsRemaining Int
+  startDate         DateTime @db.Date
+  expiryDate        DateTime @db.Date
+  status            String   @default("active") @db.VarChar(20)
+  createdAt         DateTime @default(now())
+
+  member   Member      @relation(fields: [memberId], references: [id])
+  trainer  Trainer     @relation(fields: [trainerId], references: [id])
+  package  PtPackage   @relation(fields: [packageId], references: [id])
+  sessions PtSession[]
+  invoices Invoice[]
+}
+
+model PtSession {
+  id              Int      @id @default(autoincrement())
+  enrollmentId    Int
+  scheduledAt     DateTime
+  durationMinutes Int      @default(60)
+  status          String   @default("scheduled") @db.VarChar(20)
+  notes           String?
+  createdAt       DateTime @default(now())
+
+  enrollment PtEnrollment @relation(fields: [enrollmentId], references: [id])
+}
+
+// =============================================================
+// 9. DIET & NUTRITION PLANS
+// =============================================================
+
+model NutritionPlan {
+  id        Int       @id @default(autoincrement())
+  memberId  Int
+  trainerId Int?
+  title     String    @db.VarChar(100)
+  goal      String?   @db.VarChar(50)
+  startDate DateTime? @db.Date
+  endDate   DateTime? @db.Date
+  notes     String?
+  createdAt DateTime  @default(now())
+
+  member  Member          @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  trainer Trainer?        @relation(fields: [trainerId], references: [id])
+  meals   NutritionMeal[]
+}
+
+model NutritionMeal {
+  id          Int      @id @default(autoincrement())
+  planId      Int
+  mealName    String   @db.VarChar(100)
+  mealTime    String?  @db.VarChar(30)
+  calories    Int?
+  proteinG    Decimal? @db.Decimal(6, 2)
+  carbsG      Decimal? @db.Decimal(6, 2)
+  fatG        Decimal? @db.Decimal(6, 2)
+  description String?
+
+  plan NutritionPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+}
+
+model BodyMeasurement {
+  id           Int      @id @default(autoincrement())
+  memberId     Int
+  measuredAt   DateTime @default(now()) @db.Date
+  weightKg     Decimal? @db.Decimal(5, 2)
+  heightCm     Decimal? @db.Decimal(5, 2)
+  bodyFatPct   Decimal? @db.Decimal(4, 2)
+  muscleMassKg Decimal? @db.Decimal(5, 2)
+  bmi          Decimal? @db.Decimal(4, 2)
+  waistCm      Decimal? @db.Decimal(5, 2)
+  chestCm      Decimal? @db.Decimal(5, 2)
+  notes        String?
+
+  member Member @relation(fields: [memberId], references: [id], onDelete: Cascade)
+}
+
+// =============================================================
+// 10. PAYMENTS
+// =============================================================
+
+model PaymentMethod {
+  id   Int    @id @default(autoincrement())
+  name String @unique @db.VarChar(50)
+
+  payments Payment[]
+}
+
+model Invoice {
+  id             Int       @id @default(autoincrement())
+  memberId       Int
+  subscriptionId Int?
+  ptEnrollmentId Int?
+  orderId        Int?
+  totalAmount    Decimal   @db.Decimal(10, 2)
+  discount       Decimal   @default(0) @db.Decimal(10, 2)
+  tax            Decimal   @default(0) @db.Decimal(10, 2)
+  status         String    @default("pending") @db.VarChar(20)
+  dueDate        DateTime? @db.Date
+  createdAt      DateTime  @default(now())
+
+  member       Member        @relation(fields: [memberId], references: [id])
+  subscription Subscription? @relation(fields: [subscriptionId], references: [id])
+  ptEnrollment PtEnrollment? @relation(fields: [ptEnrollmentId], references: [id])
+  order        Order?        @relation(fields: [orderId], references: [id])
+  payments     Payment[]
+}
+
+model Payment {
+  id            Int      @id @default(autoincrement())
+  invoiceId     Int
+  methodId      Int?
+  amount        Decimal  @db.Decimal(10, 2)
+  referenceCode String?  @db.VarChar(100)
+  paidAt        DateTime @default(now())
+
+  invoice Invoice       @relation(fields: [invoiceId], references: [id])
+  method  PaymentMethod? @relation(fields: [methodId], references: [id])
+}
+
+// =============================================================
+// 11. TRAINER PAYROLL
+// =============================================================
+
+model TrainerPayroll {
+  id          Int       @id @default(autoincrement())
+  trainerId   Int
+  periodStart DateTime  @db.Date
+  periodEnd   DateTime  @db.Date
+  baseSalary  Decimal?  @db.Decimal(10, 2)
+  bonus       Decimal   @default(0) @db.Decimal(10, 2)
+  deductions  Decimal   @default(0) @db.Decimal(10, 2)
+  totalPaid   Decimal?  @db.Decimal(10, 2)
+  paidAt      DateTime?
+  notes       String?
+
+  trainer Trainer @relation(fields: [trainerId], references: [id])
+}
+
+// =============================================================
+// 12. RETAIL / SHOP
+// =============================================================
+
+model ProductCategory {
+  id   Int    @id @default(autoincrement())
+  name String @unique @db.VarChar(50)
+
+  products Product[]
+}
+
+model Product {
+  id          Int     @id @default(autoincrement())
+  categoryId  Int?
+  name        String  @db.VarChar(100)
+  description String?
+  price       Decimal @db.Decimal(10, 2)
+  stock       Int     @default(0)
+  isActive    Boolean @default(true)
+
+  category   ProductCategory? @relation(fields: [categoryId], references: [id])
+  orderItems OrderItem[]
+}
+
+model Order {
+  id        Int      @id @default(autoincrement())
+  memberId  Int?
+  staffId   Int?
+  total     Decimal  @db.Decimal(10, 2)
+  status    String   @default("completed") @db.VarChar(20)
+  createdAt DateTime @default(now())
+
+  member   Member?     @relation(fields: [memberId], references: [id])
+  staff    Staff?      @relation(fields: [staffId], references: [id])
+  items    OrderItem[]
+  invoices Invoice[]
+}
+
+model OrderItem {
+  id        Int     @id @default(autoincrement())
+  orderId   Int
+  productId Int
+  quantity  Int
+  unitPrice Decimal @db.Decimal(10, 2)
+
+  order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id])
+}
+
+// =============================================================
+// 13. EQUIPMENT
+// =============================================================
+
+model Equipment {
+  id             Int       @id @default(autoincrement())
+  name           String    @db.VarChar(100)
+  category       String?   @db.VarChar(50)
+  purchaseDate   DateTime? @db.Date
+  warrantyUntil  DateTime? @db.Date
+  status         String    @default("operational") @db.VarChar(20)
+  notes          String?
+  createdAt      DateTime  @default(now())
+
+  maintenanceLogs EquipmentMaintenance[]
+}
+
+model EquipmentMaintenance {
+  id              Int       @id @default(autoincrement())
+  equipmentId     Int
+  reportedBy      Int?
+  description     String
+  maintenanceDate DateTime  @db.Date
+  cost            Decimal?  @db.Decimal(10, 2)
+  resolved        Boolean   @default(false)
+
+  equipment Equipment @relation(fields: [equipmentId], references: [id], onDelete: Cascade)
+  staff     Staff?    @relation(fields: [reportedBy], references: [id])
+}
